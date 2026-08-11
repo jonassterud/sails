@@ -13,6 +13,12 @@ const renderer = new THREE.WebGLRenderer();
 const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
 const dirLight = new THREE.DirectionalLight(0xffffff, 2.5);
 
+/* Materials */
+
+const markerDefaultMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
+const markerHoverMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
+const markerActiveMaterial = new THREE.MeshBasicMaterial({ color: 0x32cd32, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
+
 /* Timer */
 
 const timer = new THREE.Timer();
@@ -28,8 +34,7 @@ const objects = new Map();
 const objLoader = new OBJLoader();
 const createMarker = (x, y, z, radius) => {
     const geometry = new THREE.SphereGeometry(radius, 32, 16);
-    const material = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
-    const object = new THREE.Mesh(geometry, material);
+    const object = new THREE.Mesh(geometry, markerDefaultMaterial);
 
     object.position.set(x, y, z);
     object.userData = { hover: false, active: false };
@@ -39,10 +44,9 @@ const createMarker = (x, y, z, radius) => {
 
 /* Check marker hits */
 
-const raycaster = new THREE.Raycaster();
-const mouse = new THREE.Vector2();
-
 function getHit(event, objects) {
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
     let hit = undefined;
 
     // Create ray
@@ -68,26 +72,15 @@ function onMouseMove(event) {
     const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
     const hit = getHit(event, markers);
     
-    markers.forEach((marker) => {
-        marker.userData.hover = false;
-        marker.material.opacity = 0.8;
-        document.body.style.cursor = "default";
-    });
-    
-    if (hit !== undefined) {
-        hit.object.userData.hover = true;
-        hit.object.material.opacity = 1.0;
-        document.body.style.cursor = "pointer";
-    }
+    markers.forEach((marker) => marker.userData.hover = false);
+    if (hit !== undefined) hit.object.userData.hover = true;
 }
 
 function onMouseDown(event) {
-    const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker"))]
+    const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
     const hit = getHit(event, markers);
 
-    if (hit !== undefined) {
-        hit.object.userData.active = !hit.object.userData.active;
-    }
+    if (hit !== undefined) hit.object.userData.active = !hit.object.userData.active;
 }
 
 /* Initialization */
@@ -125,7 +118,7 @@ async function initialize() {
             const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, linewidth: 1 });
             const wireframe = new THREE.LineSegments(edgesGeo, lineMat);
 
-            child.material = new THREE.MeshBasicMaterial( {transparent: true, opacity: 0} );
+            child.material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0 });
             child.add(wireframe);
         }
     });
@@ -160,6 +153,15 @@ function loop() {
     // Update controls
 
     controls.update();
+
+    // Update markers materials
+
+    const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
+    markers.forEach((marker) => {
+        if (marker.userData.active) marker.material = markerActiveMaterial;
+        else if (marker.userData.hover) marker.material = markerHoverMaterial;
+        else marker.material = markerDefaultMaterial;
+    });
 
     // Render scene
 

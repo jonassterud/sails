@@ -129,14 +129,24 @@ import { reversePainterSortStable, Container, Input } from "@pmndrs/uikit";
 
         timer.connect(document);
 
+        // Configure controls
+
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.02;
+
+        controls.minPolarAngle = 2 * (Math.PI) / 10;
+        controls.maxPolarAngle = 8 * (Math.PI) / 10;
+        controls.minAzimuthAngle = 8 * (-Math.PI / 2) / 10;
+        controls.maxAzimuthAngle = 8 * (Math.PI / 2) / 10;
+
         // Setup scene
 
         camera.position.set(0, 0, 10);
         scene.background = new THREE.Color("black");
         renderer.localClippingEnabled = true;
         renderer.setTransparentSort(reversePainterSortStable)
-        updateSize();
         scene.add(controls.object);
+        updateSize();
 
         // Configure lights
 
@@ -195,11 +205,6 @@ import { reversePainterSortStable, Container, Input } from "@pmndrs/uikit";
 
         timer.update();
         const delta = timer.getDelta();
-
-        const d = new THREE.Vector3();
-        d.subVectors(camera.position, root.position);
-        d.normalize();
-        root.lookAt(d);
 
         // Updates
 

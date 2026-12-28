@@ -11,3 +11,4 @@ The project is structured into four different sections, found in `crates`:
 
 The web interface uses `pnpm`; use `pnpm install` to install dependencies and `pnpm exec webpack` to bundle the assets.
 
+The `sensors` and `server` packages use `cargo`: run them with `cargo run -p <name>`.

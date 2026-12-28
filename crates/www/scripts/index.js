@@ -1,175 +1,230 @@
 import * as THREE from "three"
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { reversePainterSortStable, Container, Input } from "@pmndrs/uikit";
 
-/* Scene and renderer */
+(async () => {
+    /* Ensure/wait for DOMContentLoaded */
 
-const scene = new THREE.Scene();
-const renderer = new THREE.WebGLRenderer();
+    await new Promise((resolve) => {
+        if (["interactive", "complete"].includes(document.readyState)) resolve();
+        else window.addEventListener("DOMContentLoaded", resolve, { once: true });
+    });
 
-/* Lights */
+    /* Get canvas */
 
-const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
-const dirLight = new THREE.DirectionalLight(0xffffff, 2.5);
+    const canvas = document.querySelector("#threejs-canvas");
+    
+    /* Scene and renderer */
 
-/* Materials */
+    const scene = new THREE.Scene();
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
 
-const markerDefaultMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
-const markerHoverMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
-const markerActiveMaterial = new THREE.MeshBasicMaterial({ color: 0x32cd32, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
+    /* Lights */
 
-/* Timer */
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 2.5);
 
-const timer = new THREE.Timer();
+    /* Materials */
 
-/* Camera and controls */
+    const markerDefaultMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
+    const markerHoverMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
+    const markerActiveMaterial = new THREE.MeshBasicMaterial({ color: 0x32cd32, transparent: true, opacity: 1.0, depthTest: false, depthWrite: false });
+    const markerActiveHoverMaterial = new THREE.MeshBasicMaterial({ color: 0x32cd32, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
 
-const camera = new THREE.PerspectiveCamera(90, window.innerWidth / window.innerHeight, 0.1, 10000);
-const controls = new OrbitControls(camera, renderer.domElement);
+    /* Timer */
 
-/* Objects and loaders */
+    const timer = new THREE.Timer();
 
-const objects = new Map();
-const objLoader = new OBJLoader();
-const createMarker = (x, y, z, radius) => {
-    const geometry = new THREE.SphereGeometry(radius, 32, 16);
-    const object = new THREE.Mesh(geometry, markerDefaultMaterial);
+    /* Camera and controls */
 
-    object.position.set(x, y, z);
-    object.userData = { hover: false, active: false };
+    const camera = new THREE.PerspectiveCamera(90, window.innerWidth / window.innerHeight, 0.1, 10000);
+    const controls = new OrbitControls(camera, renderer.domElement);
 
-    return object;
-};
+    /* Setup window resizing */
 
-/* Check marker hits */
+    function updateSize() {
+        renderer.setSize(window.innerWidth, window.innerHeight)
+        renderer.setPixelRatio(window.devicePixelRatio)
+        camera.aspect = window.innerWidth / window.innerHeight
+        camera.updateProjectionMatrix()
+    }
 
-function getHit(event, objects) {
-    const raycaster = new THREE.Raycaster();
-    const mouse = new THREE.Vector2();
-    let hit = undefined;
+    /* Objects and loaders */
 
-    // Create ray
+    const objects = new Map();
+    const objLoader = new OBJLoader();
+    const createMarker = (x, y, z, radius) => {
+        const geometry = new THREE.SphereGeometry(radius, 32, 16);
+        const object = new THREE.Mesh(geometry, markerDefaultMaterial);
 
-    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
-    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(mouse, camera);
+        object.material = markerDefaultMaterial;
+        object.position.set(x, y, z);
+        object.userData = { hover: false, active: false };
 
-    // Check collisions
-    const intersects = raycaster.intersectObjects(scene.children, true);
+        return object;
+    };
 
-    for (let i = 0; i < intersects.length; i++) {
-        if (objects.includes(intersects[i].object)) {
-            hit = intersects[i];
-            break;
+    /* Check marker hits */
+
+    function getHit(event, objects) {
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let hit = undefined;
+
+        // Create ray
+
+        mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+
+        // Check collisions
+        const intersects = raycaster.intersectObjects(scene.children, true);
+
+        for (let i = 0; i < intersects.length; i++) {
+            if (objects.includes(intersects[i].object)) {
+                hit = intersects[i];
+                break;
+            }
+        }
+
+        return hit;
+    }
+
+    function onMouseMove(event) {
+        const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
+        const hit = getHit(event, markers);
+        
+        markers.forEach((marker) => marker.userData.hover = false);
+        if (hit !== undefined) {
+            hit.object.userData.hover = true;
+            document.body.style.cursor = "pointer";
+        } else {
+            document.body.style.cursor = "default";
         }
     }
 
-    return hit;
-}
+    function onMouseDown(event) {
+        const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
+        const hit = getHit(event, markers);
 
-function onMouseMove(event) {
-    const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
-    const hit = getHit(event, markers);
-    
-    markers.forEach((marker) => marker.userData.hover = false);
-    if (hit !== undefined) hit.object.userData.hover = true;
-}
+        if (hit !== undefined) hit.object.userData.active = !hit.object.userData.active;
+    }
 
-function onMouseDown(event) {
-    const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
-    const hit = getHit(event, markers);
+    /* User interface */
 
-    if (hit !== undefined) hit.object.userData.active = !hit.object.userData.active;
-}
+    const root = new Container({
+        sizeX: 4,
+        sizeY: 4,
 
-/* Initialization */
-
-async function initialize() {
-    // Configure timer
-
-    timer.connect(document);
-
-    // Setup scene
-
-    camera.position.set(0, 0, -10);
-    scene.background = new THREE.Color("black");
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    document.body.appendChild(renderer.domElement);
-    scene.add(controls.object);
-
-    // Configure lights
-
-    dirLight.position.set(5, 10, 7.5);
-    scene.add(ambientLight);
-    scene.add(dirLight);
-
-    // Load sailboat
-
-    const sailboat = await objLoader.loadAsync("assets/sailboat.obj");
-    objects.set("sailboat", sailboat);
-    scene.add(sailboat);
-
-    // Create wireframe
-    
-    sailboat.traverse((child) => {
-        if (child.isMesh) {
-            const edgesGeo = new THREE.EdgesGeometry(child.geometry);
-            const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, linewidth: 1 });
-            const wireframe = new THREE.LineSegments(edgesGeo, lineMat);
-
-            child.material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0 });
-            child.add(wireframe);
-        }
+        backgroundColor: "grey",
+        flexDirection: "row",
     });
 
-    // Create markers
+    /* Initialization */
 
-    const marker_1 = createMarker(0, -5, 0, 0.2);
-    objects.get("sailboat").add(marker_1);
-    objects.set("marker_1", marker_1);
+    async function initialize() {
+        // Configure timer
 
-    const marker_2 = createMarker(-3, -5, 0, 0.2);
-    objects.get("sailboat").add(marker_2);
-    objects.set("marker_2", marker_2);
+        timer.connect(document);
 
-    const marker_3 = createMarker(3, -5, 0, 0.2);
-    objects.get("sailboat").add(marker_3);
-    objects.set("marker_3", marker_3);
+        // Setup scene
 
-    // Start loop
+        camera.position.set(0, 0, 10);
+        scene.background = new THREE.Color("black");
+        renderer.localClippingEnabled = true;
+        renderer.setTransparentSort(reversePainterSortStable)
+        updateSize();
+        scene.add(controls.object);
 
-    renderer.setAnimationLoop(loop);
-}
+        // Configure lights
 
-/* Render loop */
+        dirLight.position.set(5, 10, 7.5);
+        scene.add(ambientLight);
+        scene.add(dirLight);
 
-function loop() {
-    // Update time
+        // Load sailboat
 
-    timer.update();
-    const delta = timer.getDelta();
+        const sailboat = await objLoader.loadAsync("assets/sailboat.obj");
+        objects.set("sailboat", sailboat);
+        scene.add(sailboat);
 
-    // Update controls
+        // Create wireframe
+        
+        sailboat.traverse((child) => {
+            if (child.isMesh) {
+                const edgesGeo = new THREE.EdgesGeometry(child.geometry);
+                const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, linewidth: 1 });
+                const wireframe = new THREE.LineSegments(edgesGeo, lineMat);
 
-    controls.update();
+                child.material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0 });
+                child.add(wireframe);
+            }
+        });
 
-    // Update markers materials
+        // Create markers
 
-    const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
-    markers.forEach((marker) => {
-        if (marker.userData.active) marker.material = markerActiveMaterial;
-        else if (marker.userData.hover) marker.material = markerHoverMaterial;
-        else marker.material = markerDefaultMaterial;
-    });
+        const marker_1 = createMarker(0, -5, 0, 0.2);
+        objects.get("sailboat").add(marker_1);
+        objects.set("marker_1", marker_1);
 
-    // Render scene
+        const marker_2 = createMarker(-3, -5, 0, 0.2);
+        objects.get("sailboat").add(marker_2);
+        objects.set("marker_2", marker_2);
 
-    renderer.render(scene, camera);
-}
+        const marker_3 = createMarker(3, -5, 0, 0.2);
+        objects.get("sailboat").add(marker_3);
+        objects.set("marker_3", marker_3);
 
-/* Event listeners */
+        // Configure user interface
 
-window.addEventListener("load", initialize);
-window.addEventListener("mousemove", onMouseMove);
-window.addEventListener("click", onMouseDown);
+        root.position.add(objects.get("marker_2").position);
+        root.position.add(new THREE.Vector3(-5, 5, 0));
+        scene.add(root);
+
+        // Start loop
+
+        renderer.setAnimationLoop(loop);
+    }
+
+    /* Render loop */
+
+    function loop() {
+        // Time
+
+        timer.update();
+        const delta = timer.getDelta();
+
+        const d = new THREE.Vector3();
+        d.subVectors(camera.position, root.position);
+        d.normalize();
+        root.lookAt(d);
+
+        // Updates
+
+        controls.update();
+        root.update();
+
+        // Update markers materials
+
+        const markers = [...objects.entries().filter((kv) => kv[0].startsWith("marker")).map((kv) => kv[1])];
+        markers.forEach((marker) => {
+            if (marker.userData.active && marker.userData.hover) marker.material = markerActiveHoverMaterial;
+            else if (marker.userData.active) marker.material = markerActiveMaterial;
+            else if (marker.userData.hover) marker.material = markerHoverMaterial;
+            else marker.material = markerDefaultMaterial;
+        });
+
+        // Render scene
+
+        renderer.render(scene, camera);
+    }
+
+    /* Event listeners */
+
+    await initialize();
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("click", onMouseDown);
+    window.addEventListener('resize', updateSize);
+})();

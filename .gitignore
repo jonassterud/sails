@@ -7,3 +7,6 @@
 **/*-shm
 **/*-wal
 **/misc/test*.txt
+**/node_modules
+**/.pnpm-store
+**/dist
